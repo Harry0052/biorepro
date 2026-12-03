@@ -1,10 +1,27 @@
-# biorepro
+# BioRepro
+
+[![Live browser demo](https://img.shields.io/badge/demo-live-65429d)](https://biorepro-demo.harrymalhi.chatgpt.site/)
+[![CLI CI](https://github.com/Harry0052/biorepro/actions/workflows/ci.yml/badge.svg)](https://github.com/Harry0052/biorepro/actions/workflows/ci.yml)
+[![Browser CI](https://github.com/Harry0052/biorepro/actions/workflows/pages.yml/badge.svg)](https://github.com/Harry0052/biorepro/actions/workflows/pages.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Local harness for one synthetic aggregate statistical table. A reviewer checks the manifest, reruns the allowlisted R script in a non-root worker with networking disabled, and reads an evidence packet of endpoint-cell differences.
 
 Numerical agreement is outcome agreement under the recorded tolerances. It is not a clinical validation.
 
-There is no separate hardware, GPU, or real-patient demo. The only supported demo is the synthetic office-wellness fixture in this repository.
+## Live browser demo
+
+[Open the public life-table workbench](https://biorepro-demo.harrymalhi.chatgpt.site/).
+Recompute two real aggregate statistics from the official 2022 U.S. life
+tables, tighten the tolerance, inspect the exact workbook cells, and download
+the comparison CSV or evidence JSON. No patient records or uploaded code
+can enter the workbench. This is research software, not medical advice.
+
+Run locally with `make demo`, then open `http://127.0.0.1:8001`. This requires
+only Python 3 and a browser. Run the public lab tests with `make demo-test`
+(Node.js 22+). See [data provenance](docs/data-sources.md),
+[architecture](docs/ARCHITECTURE.md), and [validation](docs/validation.md).
+The browser demo is separate from the synthetic-only worker below.
 
 ## Supported platform
 

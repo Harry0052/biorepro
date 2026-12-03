@@ -89,3 +89,25 @@ A tracked-file search for typical secret patterns (`AKIA`, private-key blocks, `
 - Podman warns that `/` is not a shared mount. The demo still wrote `endpoints.csv`.
 - `fuse-overlayfs` is unpacked and not configured. Podman used the native overlay driver.
 - The worker image package set has not had a separate CVE review beyond the version pins above.
+
+## Public browser lab
+
+The browser workbench independently recomputes published workbook cells using
+`eₓ = Tₓ / lₓ` and `qₓ = dₓ / lₓ`. The workbook profile compares to absolute
+tolerances of 0.00001 years and 0.0000001 probability units. All
+606 cells examined (3 workbooks, 101 ages, 2 endpoints) agree. The tighter
+profile (0.000001 years, 0.000000001 probability units) detects differences
+from stored precision: 26 of 101 total-population expectancy cells are
+outside tolerance. That does not establish an error in the source.
+
+For the total-population table, expectancy RMSE is about 0.0000010464 years
+and maximum absolute difference 0.0000037380 years, at age 10. Probability
+RMSE is about 0.0000000017188 and maximum 0.0000000090895, at age 94.
+These are descriptive numerical agreement measures, not confidence intervals
+or simulated performance. No simulated public data is used.
+
+The independent test suite verifies repeatability, changed input refusal,
+structural error classification, exact source columns, true zeros and CSV
+export. The local Python fixture manifest was validated separately; the
+sandbox did not have local Podman or pytest installed, so the unchanged
+worker integration runs in hosted CI.

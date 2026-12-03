@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Rerun a real published statistical table and inspect each numerical difference.">
+<title>BioRepro | Life table evidence lab</title>
+<link rel="stylesheet" href="./style.css"><script type="module" src="./app.mjs"></script>
+</head><body>
+<header><a href="./" class="wordmark">BioRepro <span>LAB</span></a><a href="https://github.com/Harry0052/biorepro">Open source on GitHub</a></header>
+<main>
+<section class="hero">
+<p class="eyebrow">PUBLIC DATA / REPRODUCIBILITY</p>
+<h1>Can you reproduce<br>the published cell?</h1>
+<p>Rerun two calculations in the 2022 U.S. life tables. Inspect every difference, trace the exact inputs, and export the evidence.</p>
+</section>
+<section class="workbench" aria-labelledby="bench">
+<h2 id="bench">Reproduction workbench</h2>
+<form id="run-form">
+<label>Population<select name="group"><option value="total">Total population</option><option value="male">Male</option><option value="female">Female</option></select></label>
+<label>Endpoint<select name="metric"><option value="ex">Remaining life expectancy</option><option value="qx">Life-table probability</option></select></label>
+<label>Tolerance<select name="profile"><option value="workbook">Workbook precision</option><option value="strict">Stricter check</option></select></label>
+<button id="submit" disabled>Rerun table</button>
+</form>
+<p id="status" role="status" aria-live="polite">Verifying the published extract…</p>
+<div class="metrics"><div><small>FORMULA</small><strong id="formula">—</strong></div><div><small>MAX ABS. DIFFERENCE</small><strong id="max">—</strong></div><div><small>RMS DIFFERENCE</small><strong id="rmse">—</strong></div></div>
+<div class="tools">
+<label class="toggle"><input id="differences" type="checkbox"> Outside tolerance only</label>
+<button id="csv" disabled>Download comparison CSV</button><button id="json" disabled>Download evidence JSON</button></div>
+<p id="trace" class="trace" role="status" aria-live="polite">Select an age to inspect the source cells.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Cell comparisons">
+<table><caption id="caption">Ages 0 through 100+.</caption>
+<thead><tr><th scope="col">Age</th><th scope="col">Published</th><th scope="col">Recomputed</th><th scope="col">Difference</th><th scope="col">Decision</th></tr></thead><tbody id="rows"></tbody></table>
+</div></section>
+<section class="notes"><div><h2>Where values came from</h2><p id="provenance">The sample uses workbook Tables 1–3 of NCHS's <cite>United States Life Tables, 2022</cite>.</p><p><a href="https://www.cdc.gov/nchs/data/nvsr/nvsr74/nvsr74-02.pdf">Read the official report</a> · <a href="./data/life-table.csv" download>Download the verified input</a></p></div>
+<div><h2>How to interpret a mismatch</h2><p>The workbench computes a ratio from the workbook's stored values. Tightening the tolerance can expose numeric rounding, not an error in the source or an individual forecast. This is an arithmetic check, not a new clinical analysis.</p></div></section>
+</main><footer>Research software, not medical advice. No personal records. Independent project, not affiliated with CDC or NCHS.</footer>
+<noscript><p>Enable JavaScript to rerun the table and download evidence.</p></noscript>
+</body></html>
