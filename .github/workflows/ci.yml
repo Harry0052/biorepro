@@ -40,7 +40,7 @@ jobs:
           printf '%s  %s\n' 76fa513d898b3ec53ff4a2687b49abb7183568db356b9729a68f64b148a350c4 demo/data/life-table.csv | sha256sum --check
 
       - name: Upload demo evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demo-evidence
           path: |
