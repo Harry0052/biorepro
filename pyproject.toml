@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "biorepro"
-version = "0.1.0"
-description = "Local harness that reruns one synthetic aggregate statistical table and reports endpoint-cell agreement."
+version = "0.2.0"
+description = "Rebuild the official 2022 U.S. life table in the browser, and rerun one synthetic table with optional Podman."
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}

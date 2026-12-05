@@ -6,12 +6,11 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
-  demo:
+  test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -21,24 +20,24 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install R for the host engine
+        run: sudo apt-get update && sudo apt-get install -y r-base-core
+
       - name: Install Python package
         run: |
           python -m venv .venv
           .venv/bin/pip install -e ".[dev]"
 
-      - name: Install rootless Podman
-        run: sudo apt-get update && sudo apt-get install -y podman
-
-      - name: Build the worker image
-        run: scripts/build_worker.sh
-
-      - name: Compile and test
+      - name: Compile, test, and rerun without Podman
         run: |
           .venv/bin/python -m compileall -q biorepro tests
           .venv/bin/pytest -q
+          .venv/bin/biorepro demo --engine host --output outputs/demo
 
-      - name: Run the fixture demo
-        run: .venv/bin/biorepro demo --output outputs/demo
+      - name: Rebuild the published life table in Node
+        run: |
+          node --test demo/tests/*.test.mjs
+          printf '%s  %s\n' 76fa513d898b3ec53ff4a2687b49abb7183568db356b9729a68f64b148a350c4 demo/data/life-table.csv | sha256sum --check
 
       - name: Upload demo evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

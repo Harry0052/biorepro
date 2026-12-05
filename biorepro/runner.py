@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -29,6 +31,8 @@ class WorkerResult:
 
 class PodmanLauncher:
     """Rootless podman. The process inside the container is the host user, not root."""
+
+    name = "podman"
 
     def image_id(self, name: str) -> str | None:
         completed = subprocess.run(
@@ -83,6 +87,79 @@ class PodmanLauncher:
             stderr=completed.stderr,
             elapsed_seconds=time.monotonic() - started,
         )
+
+
+class HostRscriptLauncher:
+    """Run the reviewed R script on the host when Podman is not available.
+
+    This is a numerical fallback. It enforces the timeout and the output-size
+    cap. It does not create a network namespace, a user namespace, or a memory
+    cgroup, and the evidence packet says so.
+    """
+
+    name = "host"
+
+    def runtime_version(self) -> str:
+        completed = subprocess.run(["Rscript", "--version"], check=False, capture_output=True, text=True)
+        return (completed.stderr or completed.stdout).strip()
+
+    def r_release(self) -> str | None:
+        match = re.search(r"(\d+\.\d+\.\d+)", self.runtime_version())
+        return match.group(1) if match else None
+
+    def run(self, spec: "WorkerSpec") -> WorkerResult:
+        script = spec.script_dir / "analyze.R"
+        source = spec.input_dir / "groups.csv"
+        output_csv = spec.output_dir / "endpoints.csv"
+        argv = ["Rscript", "--vanilla", str(script), str(source), str(output_csv)]
+        started = time.monotonic()
+        try:
+            completed = subprocess.run(
+                argv,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=spec.timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as exc:
+            return WorkerResult(
+                exit_code=124,
+                stdout=_as_text(exc.stdout),
+                stderr=_as_text(exc.stderr) + "\nhost timeout",
+                elapsed_seconds=time.monotonic() - started,
+            )
+        elapsed = time.monotonic() - started
+        if output_csv.is_file() and output_csv.stat().st_size > spec.output_byte_limit:
+            output_csv.unlink()
+            return WorkerResult(
+                exit_code=153,
+                stdout=completed.stdout,
+                stderr=completed.stderr + "\nfile size limit exceeded",
+                elapsed_seconds=elapsed,
+            )
+        return WorkerResult(
+            exit_code=completed.returncode,
+            stdout=completed.stdout,
+            stderr=completed.stderr,
+            elapsed_seconds=elapsed,
+        )
+
+
+def _as_text(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _podman_image_present(manifest: dict) -> bool:
+    if shutil.which("podman") is None:
+        return False
+    name = (manifest.get("image") or {}).get("name")
+    if not isinstance(name, str) or not name:
+        return False
+    return PodmanLauncher().image_id(name) is not None
 
 
 @dataclass
@@ -176,6 +253,7 @@ class Evidence:
     differences: list[dict]
     runtime: str | None = None
     r_version: str | None = None
+    engine: str | None = None
     worker_exit_code: int | None = None
     worker_stderr: str | None = None
     reference_digest_match: bool | None = None
@@ -204,6 +282,7 @@ class Evidence:
             "differences": self.differences,
             "runtime": self.runtime,
             "r_version": self.r_version,
+            "engine": self.engine,
             "worker_exit_code": self.worker_exit_code,
             "worker_stderr": self.worker_stderr,
             "reference_digest_match": self.reference_digest_match,
@@ -222,7 +301,8 @@ def run_fixture(
     output_dir: Path,
     *,
     oracle: str = "clean",
-    launcher: PodmanLauncher | None = None,
+    launcher: PodmanLauncher | HostRscriptLauncher | None = None,
+    engine: str = "auto",
 ) -> Evidence:
     fixture = fixture.resolve()
     output_dir = output_dir.resolve()
@@ -267,9 +347,37 @@ def run_fixture(
             output_dir,
             _rejected(identity, category=exc.category, reason=exc.reason or "hash", message=exc.message),
         )
-    launcher = launcher or PodmanLauncher()
-    local_id = launcher.image_id(manifest["image"]["name"])
-    if local_id is None:
+    if launcher is None:
+        use_host = engine == "host" or (engine == "auto" and not _podman_image_present(manifest))
+        if use_host:
+            if shutil.which("Rscript") is None:
+                return _finish(
+                    output_dir,
+                    _rejected(
+                        identity,
+                        category="isolation_blocked",
+                        reason="engine_unavailable",
+                        message=(
+                            "Rscript is not on PATH, and no reviewed Podman image is available. "
+                            "Install R and pass --engine host, or build the worker with scripts/build_worker.sh. "
+                            "No worker was created."
+                        ),
+                    ),
+                )
+            launcher = HostRscriptLauncher()
+        elif engine not in {"auto", "podman", "host"}:
+            raise BioreproError("malformed_input", f"unknown engine {engine!r}", reason="engine")
+        else:
+            launcher = PodmanLauncher()
+    engine_name = getattr(launcher, "name", "podman")
+    if engine_name == "host":
+        manifest["_reference_digest_match"] = None
+        manifest["_engine"] = "host"
+        local_id = None
+    else:
+        manifest["_engine"] = "podman"
+        local_id = launcher.image_id(manifest["image"]["name"])
+    if engine_name != "host" and local_id is None:
         return _finish(
             output_dir,
             _rejected(
@@ -278,24 +386,28 @@ def run_fixture(
                 reason="image_missing",
                 message=(
                     f"local image {manifest['image']['name']} is not present. "
-                    "Build it from deploy/Containerfile and confirm the digest. No worker was created."
+                    "Build it from deploy/Containerfile, or rerun with --engine host when Rscript is installed. "
+                    "No worker was created."
                 ),
             ),
         )
-    reference_match = local_id == digest
-    if not reference_match and not _recipe_matches(launcher, manifest):
-        return _finish(
-            output_dir,
-            _rejected(
-                identity,
-                category="review_rejected",
-                reason="image_digest",
-                message=(
-                    f"local image digest is {local_id}; the manifest reference is {digest}. "
-                    "The base layer and Containerfile hash labels also do not match. No worker was created."
+    if engine_name == "host":
+        reference_match = None
+    else:
+        reference_match = local_id == digest
+        if not reference_match and not _recipe_matches(launcher, manifest):
+            return _finish(
+                output_dir,
+                _rejected(
+                    identity,
+                    category="review_rejected",
+                    reason="image_digest",
+                    message=(
+                        f"local image digest is {local_id}; the manifest reference is {digest}. "
+                        "The base layer and Containerfile hash labels also do not match. No worker was created."
+                    ),
                 ),
-            ),
-        )
+            )
     manifest["_reference_digest_match"] = reference_match
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -306,6 +418,7 @@ def run_fixture(
     spec = _spec(manifest, fixture, output_dir)
     result = launcher.run(spec)
     output_csv = output_dir / "endpoints.csv"
+    detected_r = launcher.r_release() if isinstance(launcher, HostRscriptLauncher) else None
     evidence = _after_worker(
         identity,
         manifest,
@@ -313,6 +426,8 @@ def run_fixture(
         output_csv=output_csv,
         oracle_role=oracle,
         runtime=launcher.runtime_version() if hasattr(launcher, "runtime_version") else None,
+        engine_name=engine_name,
+        r_version=detected_r,
     )
     return _finish(output_dir, evidence)
 
@@ -365,11 +480,14 @@ def _after_worker(
     output_csv: Path,
     oracle_role: str,
     runtime: str | None,
+    engine_name: str | None = None,
+    r_version: str | None = None,
 ) -> Evidence:
     stderr = result.stderr[-2000:]
     common = dict(
         runtime=runtime,
-        r_version=manifest["image"].get("r_version"),
+        r_version=r_version or manifest["image"].get("r_version"),
+        engine=engine_name,
         worker_exit_code=result.exit_code,
         worker_stderr=stderr,
         worker_created=True,
@@ -591,7 +709,12 @@ def render_markdown(payload: dict) -> str:
         f"- Image digest: {payload['image_digest']}",
         f"- Reference digest matched this image: {payload['reference_digest_match']}",
         f"- Worker created: {payload['worker_created']}",
-        f"- Network: {payload['network']}",
+        f"- Engine: {payload.get('engine')}",
+        (
+            "- Network: not enforced. The manifest requested none; the host engine does not create a network namespace, a user namespace, or a memory cgroup. Timeout and output size are enforced."
+            if payload.get("engine") == "host"
+            else f"- Network: {payload['network']}"
+        ),
         f"- R version: {payload['r_version']}",
         f"- Runtime: {payload['runtime']}",
         f"- Schema matched: {payload['schema_ok']}",

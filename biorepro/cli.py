@@ -35,11 +35,23 @@ def main(argv: list[str] | None = None) -> int:
         default="clean",
         help="Which declared oracle to compare against (default: clean)",
     )
+    run.add_argument(
+        "--engine",
+        choices=("auto", "podman", "host"),
+        default="auto",
+        help="auto uses a reviewed Podman image when it is present, otherwise Rscript on the host",
+    )
 
     demo = sub.add_parser("demo", help="Validate, rerun, compare the perturbed oracle, and reject the invalid fixture")
     demo.add_argument("--fixture", type=Path, default=Path("fixtures/office-wellness"))
     demo.add_argument("--invalid", type=Path, default=Path("fixtures/invalid-missing-column"))
     demo.add_argument("--output", type=Path, required=True, help="Directory for the demo packet")
+    demo.add_argument(
+        "--engine",
+        choices=("auto", "podman", "host"),
+        default="auto",
+        help="auto uses a reviewed Podman image when it is present, otherwise Rscript on the host",
+    )
 
     compare = sub.add_parser("compare", help="Compare two endpoint tables without starting a worker")
     compare.add_argument("actual", type=Path, help="Table produced by a rerun")
@@ -51,11 +63,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "validate":
             return _validate_command(args.fixture)
         if args.command == "run":
-            return _run_command(args.fixture, args.output, args.oracle)
+            return _run_command(args.fixture, args.output, args.oracle, args.engine)
         if args.command == "compare":
             return _compare_command(args.actual, args.expected, args.manifest)
         if args.command == "demo":
-            return _demo_command(args.fixture, args.output, args.invalid)
+            return _demo_command(args.fixture, args.output, args.invalid, args.engine)
     except BioreproError as exc:
         _emit_error(exc.category, exc.reason, exc.message)
         return exc.exit_code
@@ -105,16 +117,16 @@ def _validate_command(fixture: Path) -> int:
     return EXIT_CODE[report.category]
 
 
-def _run_command(fixture: Path, output: Path, oracle: str) -> int:
-    evidence = run_fixture(fixture, output, oracle=oracle)
+def _run_command(fixture: Path, output: Path, oracle: str, engine: str) -> int:
+    evidence = run_fixture(fixture, output, oracle=oracle, engine=engine)
     json.dump(evidence.to_dict(), sys.stdout, indent=2, sort_keys=True)
     sys.stdout.write("\n")
     print(evidence.message, file=sys.stderr)
     return exit_code_for(evidence)
 
 
-def _demo_command(fixture: Path, output: Path, invalid: Path) -> int:
-    summary = run_demo(fixture, output, invalid if invalid.exists() else None)
+def _demo_command(fixture: Path, output: Path, invalid: Path, engine: str) -> int:
+    summary = run_demo(fixture, output, invalid if invalid.exists() else None, engine=engine)
     json.dump(summary, sys.stdout, indent=2, sort_keys=True)
     sys.stdout.write("\n")
     print(f"demo {summary['status']}: {output}", file=sys.stderr)
