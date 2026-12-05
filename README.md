@@ -1,91 +1,84 @@
-# biorepro
+# BioRepro
 
-Local harness for one synthetic aggregate statistical table. A reviewer checks the manifest, reruns the allowlisted R script in a non-root worker with networking disabled, and reads an evidence packet of endpoint-cell differences.
+**Live demo:** [https://harry0052.github.io/biorepro/](https://harry0052.github.io/biorepro/)
 
-Numerical agreement is outcome agreement under the recorded tolerances. It is not a clinical validation.
+Secondary copy: [biorepro-demo.harrymalhi.chatgpt.site](https://biorepro-demo.harrymalhi.chatgpt.site/)
 
-There is no separate hardware, GPU, or real-patient demo. The only supported demo is the synthetic office-wellness fixture in this repository.
+[![CI](https://github.com/Harry0052/biorepro/actions/workflows/ci.yml/badge.svg)](https://github.com/Harry0052/biorepro/actions/workflows/ci.yml)
+[![Pages](https://github.com/Harry0052/biorepro/actions/workflows/pages.yml/badge.svg)](https://github.com/Harry0052/biorepro/actions/workflows/pages.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Supported platform
+Python 3.11+ harness, with a static JavaScript demo and an optional R worker. The browser rebuilds the official 2022 U.S. life expectancy at birth from National Center for Health Statistics (NCHS) life tables. The local command reruns one small synthetic table, with Podman when a reviewed image is present and with host `Rscript` otherwise.
 
-- Linux x86_64. Development and the commands below were run on Ubuntu 24.04 with CPython 3.12.3.
-- Python 3.11 or newer for `validate` and `compare`.
-- Rootless Podman 4.9 or newer for `run` and `demo`. Podman 4.9.3 was used here.
-- The worker image is built on the machine from `deploy/Containerfile`. Analysis runs do not use the network.
+In the 2022 period life table, a girl was **2.98 times** as likely as a boy to reach age 100: **2,242.5** female survivors per 100,000, and **753.4** male survivors. The same tables print life expectancy at birth as **77.5 years**. Rebuilt in the browser from the probabilities of dying and the person-years, the total-population figure is **77.45694 years**, against the workbook cell **77.45695 years** (absolute residual **0.0000045 years**). Both round to 77.5. Source: Arias, Xu, and Kochanek, *United States Life Tables, 2022*, National Vital Statistics Reports 74(2), Tables 1–3. Public-domain U.S. government work. 303 age rows.
 
-R 4.3.3 enters the image from Ubuntu `r-base-core` (GPL) at build time. R is not vendored in this MIT tree. pytest 9.2.0 (MIT) is a test-only dependency, pinned in `requirements-dev.txt` and `pyproject.toml`.
+![BioRepro demo, with the age-100 finding and the rebuilt 77.5 years](docs/images/demo-desktop.png)
 
-## Install
+This is a period life table for a hypothetical cohort. It is not a forecast for a particular child, and it is not medical advice.
 
-From a clean checkout:
+## Architecture
+
+```mermaid
+flowchart TD
+  A[NCHS Tables 1 to 3 workbooks] --> B[Pinned CSV, 303 age rows]
+  B --> C[Browser checks SHA-256]
+  C --> D["Rebuild l, d, T, e from q, L, and radix 100,000"]
+  D --> E[Compare with the published cells]
+  E --> F[77.5 years and the age-100 ratio]
+  G[Synthetic fixture] --> H{Engine}
+  H -->|Reviewed image present| I[Rootless Podman, network off]
+  H -->|Otherwise| J[Host Rscript]
+  I --> K[Evidence packet]
+  J --> K
+```
+
+The public page is static. It does not upload files or run R. Podman remains the isolated path for the synthetic fixture. Host `Rscript` is the fallback used by CI: it enforces the timeout and the output-size cap, and the evidence packet says that it does not create a network namespace or a memory cgroup.
+
+## Browser demo
+
+```bash
+make demo
+```
+
+Open `http://127.0.0.1:8001`. The same files are what GitHub Pages serves from `/biorepro/`. Asset links are relative, so the page resolves its CSV next to itself.
+
+```bash
+make demo-test
+```
+
+That runs the Node.js tests. They check the pinned SHA-256, the rebuild of 77.5, 74.8, and 80.2 years, and the age-100 ratio.
+
+## Local harness
+
+The command-line fixture is synthetic on purpose: six workplace groups and a hand-calculated mean of daily steps. It is not the life table, and it is not a health study. Details are in `fixtures/office-wellness/ORACLE.md`.
+
+Host R, which CI uses:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
+sudo apt-get install -y r-base-core
+.venv/bin/pytest -q
+.venv/bin/biorepro demo --engine host --output outputs/demo
+```
+
+`outputs/demo/demo.json` should contain `"status": "pass"` and `"engine": "host"`.
+
+Podman, when you want the container isolation:
+
+```bash
 scripts/build_worker.sh
-.venv/bin/python -m compileall -q biorepro tests
-.venv/bin/pytest
+.venv/bin/biorepro demo --engine podman --output outputs/demo
 ```
 
-`scripts/build_worker.sh` prints the built digest and the reference digest. Apt's installed layer is not bit-stable, so those digests may differ. The script exits 0 when the base layer, the base-digest label, and the Containerfile hash label match `fixtures/office-wellness/manifest.json`. Any other image is refused before a worker is created.
-
-## Demo
-
-```bash
-.venv/bin/biorepro demo --output outputs/demo
-```
-
-Expected result: exit code `0` and `outputs/demo/demo.json` with `"status": "pass"`.
-
-That means all three of these happened:
-
-- the clean rerun matches `fixtures/office-wellness/oracle/expected.csv`
-- the perturbed oracle reports only endpoint `walk_challenge`, column `mean_steps` (6540.00 versus 6540.25, absolute tolerance 0.01)
-- `fixtures/invalid-missing-column` is rejected and no worker is created
-
-Read these reports:
-
-- `outputs/demo/demo.md`
-- `outputs/demo/clean/evidence.md` and `outputs/demo/clean/evidence.json`
-- `outputs/demo/clean/endpoints.csv`
-- `outputs/demo/perturbed-comparison.md`
-
-## Other commands
-
-JSON is written to stdout. A one-line status is written to stderr.
-
-```bash
-.venv/bin/biorepro --help
-.venv/bin/biorepro validate fixtures/office-wellness
-.venv/bin/biorepro validate fixtures/invalid-missing-column
-.venv/bin/biorepro run fixtures/office-wellness --output outputs/office-wellness
-.venv/bin/biorepro compare outputs/office-wellness/endpoints.csv \
-  fixtures/office-wellness/oracle/perturbed.csv \
-  --manifest fixtures/office-wellness/manifest.json
-```
-
-`validate` on the office-wellness fixture exits 0. `validate` on the missing-column fixture exits 4 (`schema_mismatch`) and names `n_people`. `run` against the clean oracle exits 0. `compare` against the perturbed oracle exits 1 (`numeric_disagreement`) and does not start a worker.
-
-## Fixture and data terms
-
-`fixtures/office-wellness` is an original synthetic methods example: six workplace groups and a pooled mean of daily steps, in steps per person per day. Generation seed `20261123`. RNG seed is null because the estimand does not use randomness. DOI is null because this is not a published dataset. There are no personal data and no patient records.
-
-The hand calculation is `fixtures/office-wellness/ORACLE.md`. The manifest records input and script SHA-256 hashes, the R entry point, the reference image digest, the base image digest, the Containerfile hash, the output columns, the primary key `endpoint_id`, and the `mean_steps` tolerance (absolute `0.01`, relative `0`).
-
-Fixture data and code are released under the MIT license in `LICENSE`. Do not add patient-level records, credentials, or third-party extracts without recording the DOI, the access conditions, and the redistribution rights separately.
-
-## Notices
-
-- Code and the synthetic fixture: MIT, `LICENSE`.
-- Worker base image: `docker.io/library/ubuntu` digest `sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb876aa2242cf31451412543289`, under Ubuntu's terms. It is pulled when the image is built and is not stored in git.
-- R inside that image: GPL, package `r-base-core=4.3.3-2build2`. Source is provided by Ubuntu. It is not copied into this repository.
-- pytest: MIT, test-only.
+`--engine auto` uses that image when it is present and host `Rscript` otherwise. The memory-cgroup check runs only with Podman, because the host process cannot apply the same limit without risking R startup. `docs/validation.md` records what each path does and does not enforce.
 
 ## Project documents
 
-- `CHANGELOG.md` — version history
-- `CONTRIBUTING.md` — how to test a change
-- `SECURITY.md` — how to report a vulnerability
-- `docs/validation.md` — acceptance evidence, timing, and residual limits
-- `docs/project-contract.md` — the user task and the acceptance case
-- `docs/overlap.md` — why this repository is separate from existing table-diff and replication tools
+- [Data sources](docs/data-sources.md) — NCHS citation, licence, row count, checksums
+- [Validation](docs/validation.md) — residuals against the workbook, and the host-engine run
+- [Architecture](docs/ARCHITECTURE.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)

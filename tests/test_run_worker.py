@@ -3,6 +3,8 @@ import shutil
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from biorepro.cli import main
 from biorepro.demo import run_demo
 from biorepro.hashutil import sha256_file
@@ -51,6 +53,11 @@ def test_clean_rerun_is_deterministic(tmp_path):
     assert first.entrypoint_sha256 == second.entrypoint_sha256
     assert first.image_digest == second.image_digest
     assert first.generation_seed == 20261123
+    assert first.engine in {"host", "podman"}
+    if first.engine == "host":
+        text = (tmp_path / "first" / "evidence.md").read_text(encoding="utf-8")
+        assert "does not create a network namespace" in text
+        assert first.reference_digest_match is None
 
 
 def test_perturbed_oracle_names_the_seeded_cell(tmp_path):
@@ -118,9 +125,18 @@ def test_demo_flow_traces_the_seeded_cell(tmp_path):
     assert statuses == {"control": "match", "standing_break": "match", "walk_challenge": "match"}
 
 
+def _podman_image_ready() -> bool:
+    if shutil.which("podman") is None:
+        return False
+    from biorepro.runner import PodmanLauncher
+
+    return PodmanLauncher().image_id("localhost/biorepro-office-wellness:0.1.0") is not None
+
+
+@pytest.mark.skipif(not _podman_image_ready(), reason="the memory cgroup is enforced only by the Podman engine")
 def test_memory_limit_is_not_a_numeric_disagreement(tmp_path):
     root = _with_script(tmp_path, ALLOCATE, memory_mb=32)
-    evidence = run_fixture(root, tmp_path / "out")
+    evidence = run_fixture(root, tmp_path / "out", engine="podman")
     assert evidence.category == "resource_limit"
     assert evidence.reason == "memory"
     assert evidence.worker_created is True

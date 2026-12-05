@@ -12,11 +12,11 @@ SEEDED_ENDPOINT = "walk_challenge"
 SEEDED_COLUMN = "mean_steps"
 
 
-def run_demo(fixture: Path, output: Path, invalid: Path | None = None) -> dict:
+def run_demo(fixture: Path, output: Path, invalid: Path | None = None, engine: str = "auto") -> dict:
     fixture = fixture.resolve()
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    clean = run_fixture(fixture, output / "clean", oracle="clean")
+    clean = run_fixture(fixture, output / "clean", oracle="clean", engine=engine)
     comparison = None
     if clean.output_csv:
         manifest = json.loads((fixture / "manifest.json").read_text(encoding="utf-8"))
@@ -64,7 +64,7 @@ def run_demo(fixture: Path, output: Path, invalid: Path | None = None) -> dict:
 
     invalid_evidence = None
     if invalid is not None and invalid.is_dir():
-        invalid_evidence = run_fixture(invalid, output / "invalid")
+        invalid_evidence = run_fixture(invalid, output / "invalid", engine=engine)
 
     seeded_ok = _seeded_cell(comparison)
     invalid_ok = invalid_evidence is None or (
@@ -73,6 +73,7 @@ def run_demo(fixture: Path, output: Path, invalid: Path | None = None) -> dict:
     passed = clean.category == "match" and seeded_ok and invalid_ok
     summary = {
         "status": "pass" if passed else "fail",
+        "engine": clean.engine,
         "clean_category": clean.category,
         "clean_evidence": str(output / "clean" / "evidence.json"),
         "clean_table": clean.output_csv,

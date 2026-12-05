@@ -1,0 +1,27 @@
+{
+  "report": "https://www.cdc.gov/nchs/data/nvsr/nvsr74/nvsr74-02.pdf",
+  "year": 2022,
+  "archive": {
+    "total": {
+      "url": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/NVSR/74-02/Table01.xlsx",
+      "sha256": "04e961f8668f1e863ca5bcd53586eec4b65735c89eb1a4301361f71d35a9d0fd",
+      "path": "xl/worksheets/sheet1.xml",
+      "cells": "A4:G104"
+    },
+    "male": {
+      "url": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/NVSR/74-02/Table02.xlsx",
+      "sha256": "3b4be1cd02973474d59a30a3cceb0fe8bae88add78ff478b79ca7c9105b2e227",
+      "path": "xl/worksheets/sheet1.xml",
+      "cells": "A4:G104"
+    },
+    "female": {
+      "url": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/NVSR/74-02/Table03.xlsx",
+      "sha256": "d00c7ddf1b945918c67126f03f77a89e8ea9168500195e94679b4ab43ed412ed",
+      "path": "xl/worksheets/sheet1.xml",
+      "cells": "A4:G104"
+    }
+  },
+  "row_count": 303,
+  "license": "U.S. federal government work; standard NCHS attribution applies.",
+  "extract_sha256": "76fa513d898b3ec53ff4a2687b49abb7183568db356b9729a68f64b148a350c4"
+}
